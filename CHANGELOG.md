@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A name without a mail server is reported as `no_mx_records`. It was reported as a failed DNS question, with the same 0.1
+
 ## 1.1.0, 22 December 2026
 
 The certificate side scores lower than before for most sites, so a mean score from 1.0.0 cannot be compared with a new one.

@@ -86,7 +86,7 @@ for side, found in result.details.items():
 
 | Setting | What it does |
 |---|---|
-| `virustotal` | Your key for the VirusTotal API, version 3. Without one the question is not asked. A wrong key or a used up quota is written to the log |
+| `virustotal` | Your key for the VirusTotal API, version 3. Without one the question is not asked. A wrong key or a used-up quota is written to the log |
 | `confidence_threshold` | Mean score from which a link counts as phishing |
 | `max_workers` | How many links are checked at a time |
 | `timeout` | Seconds to wait for VirusTotal, for the certificate and for DNS |
@@ -110,7 +110,7 @@ pip install pytest
 python -m pytest
 ```
 
-They stay on your machine: VirusTotal and the certificate are stand-ins.
+They stay on your machine: VirusTotal, the certificate and DNS are stand-ins.
 
 <!-- about -->
 ## The author and the book

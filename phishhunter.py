@@ -397,7 +397,7 @@ class DomainReputationChecker:
         )
         if response.status_code == 404:  # a name VirusTotal has not seen
             return 0.0, []
-        response.raise_for_status()  # a wrong key or a used up quota goes to the log
+        response.raise_for_status()  # a wrong key or a used-up quota goes to the log
 
         stats = response.json()['data']['attributes'].get('last_analysis_stats', {})
         flagged = stats.get('malicious', 0) + stats.get('suspicious', 0)
@@ -575,6 +575,9 @@ class DNSAnalyzer:
                     risk_factors.append('no_mx_records')
             except dns.resolver.NXDOMAIN:
                 risk_score += 0.2
+                risk_factors.append('no_mx_records')
+            except dns.resolver.NoAnswer:  # the name is there and has no mail server
+                risk_score += 0.1
                 risk_factors.append('no_mx_records')
 
         except dns.resolver.NXDOMAIN:

@@ -18,7 +18,7 @@ setup(
     description="Looks at a link from six sides and says how likely it is to be phishing",
     long_description=long_description,
     long_description_content_type="text/markdown",
-    url="https://github.com/SiteQ8/phishhunter",
+    url="https://github.com/SiteQ8/PhishHunter",
     py_modules=["phishhunter"],
     classifiers=[
         "Development Status :: 4 - Beta",

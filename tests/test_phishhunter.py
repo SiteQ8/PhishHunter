@@ -1,4 +1,4 @@
-"""Everything here stays on this machine: VirusTotal and the certificate are stand-ins."""
+"""Everything here stays on this machine: VirusTotal, the certificate and DNS are stand-ins."""
 
 import http.server
 import json
@@ -105,6 +105,18 @@ def test_the_name_is_read_without_port_and_user(monkeypatch):
     CertificateAnalyzer(timeout=3).analyze_certificate('https://user@shop.example:8443/login')
     assert reached == [(('shop.example', 8443), 3)]
     assert 'suspicious_tld_.tk' in URLAnalyzer().analyze('https://shop.example.tk:8443/')[1]
+
+
+def test_a_name_without_a_mail_server_is_not_a_failed_question(monkeypatch):
+    resolver = phishhunter.dns.resolver
+
+    def resolve(name, kind, **_):
+        if kind == 'MX':
+            raise resolver.NoAnswer()
+        return ['192.0.2.7']
+
+    monkeypatch.setattr(resolver, 'resolve', resolve)
+    assert phishhunter.DNSAnalyzer().analyze_dns('https://bank.example/') == (0.1, ['no_mx_records'])
 
 
 def test_every_setting_does_something(tmp_path):
