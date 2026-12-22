@@ -1,377 +1,136 @@
+<!-- logo -->
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="about/logo-dark.svg">
+    <img src="about/logo.svg" height="84" alt="PhishHunter">
+  </picture>
+</p>
+<!-- /logo -->
+
 # PhishHunter
 
-[![Python Version](https://img.shields.io/badge/python-3.7%2B-blue.svg)](https://www.python.org/downloads/)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![GitHub Issues](https://img.shields.io/github/issues/SiteQ8/phishhunter.svg)](https://github.com/SiteQ8/phishhunter/issues)
-[![Contributions Welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg)](CONTRIBUTING.md)
+PhishHunter takes a link, looks at it from six sides and gives each side a score with its reasons. It is a single Python file for the command line, and it can be called from your own code.
 
-An advanced Python tool for detecting phishing websites using multiple detection methods including URL analysis, domain reputation checking, certificate analysis, WHOIS inspection, DNS analysis, and machine learning.
+## Run it
 
-## Features
-
-- **Multi-layered Detection**: Combines multiple detection techniques for high accuracy
-- **URL Structure Analysis**: Examines URLs for suspicious patterns and characteristics
-- **Domain Reputation Checking**: Integrates with VirusTotal and other reputation services
-- **Certificate Analysis**: Analyzes SSL certificates for phishing indicators
-- **WHOIS Analysis**: Examines domain registration details
-- **DNS Analysis**: Checks DNS records for suspicious patterns
-- **Machine Learning**: Uses trained models for advanced pattern recognition
-- **Batch Processing**: Analyze multiple URLs concurrently
-- **Flexible Output**: Export results in JSON or CSV format
-- **API Integration**: Supports multiple security APIs
-- **Real-time Monitoring**: Can be extended for Certificate Transparency monitoring
-
-## Table of Contents
-
-- [Installation](#installation)
-- [Quick Start](#quick-start)
-- [Configuration](#configuration)
-- [Usage Examples](#usage-examples)
-- [Detection Methods](#detection-methods)
-- [API Integration](#api-integration)
-- [Output Formats](#output-formats)
-- [Contributing](#contributing)
-- [License](#license)
-- [Author](#author)
-
-## Installation
-
-### Prerequisites
-
-- Python 3.7 or higher
-- pip (Python package manager)
-
-### Install from GitHub
+With Python 3.7 or later:
 
 ```bash
-# Clone the repository
-git clone https://github.com/SiteQ8/phishhunter.git
-cd phishhunter
-
-# Install dependencies
+git clone https://github.com/SiteQ8/PhishHunter.git
+cd PhishHunter
 pip install -r requirements.txt
 
-# Make the script executable (Unix/Linux/macOS)
-chmod +x phishhunter.py
+python phishhunter.py https://secure-login-verify.bank.example/account
 ```
 
-### Install using pip (when published)
-
-```bash
-pip install phishhunter
+```
+https://secure-login-verify.bank.example/account
+  Below the threshold, mean score 0.47
+  url_analysis           0.40  phishing_keyword_secure, phishing_keyword_account, phishing_keyword_verify, phishing_keyword_login
+  domain_reputation      0.09  whois_lookup_failed
+  certificate_analysis   0.50  certificate_error
+  whois_analysis         0.10  whois_lookup_failed
+  dns_analysis           0.80  domain_not_found
+  ml_detection           0.91  high_ml_phishing_probability
 ```
 
-## Quick Start
+`.example` belongs to nobody, which is why the name does not resolve and has no certificate.
 
-### Basic Usage
+| Option | What it does |
+|---|---|
+| `-f links.txt` | Checks the links in a file, one on each line |
+| `-o results.json` | Saves the results, as `.json` or `.csv` |
+| `--threshold 0.5` | Mean score from which a link counts as phishing, 0.7 if you leave it out |
+| `-c config.json` | Reads your keys and settings |
+| `-v` | Shows what each step does |
 
-```bash
-# Analyze a single URL
-python phishhunter.py https://suspicious-domain.com
+`python install.py` installs the same packages and writes a first `config.json`.
 
-# Analyze multiple URLs
-python phishhunter.py https://site1.com https://site2.com
+## The six sides
 
-# Analyze URLs from a file
-python phishhunter.py -f urls.txt
+Each side is scored from 0 to 1, and the result is their mean.
 
-# Save results to file
-python phishhunter.py https://example.com -o results.json
-```
+| Side | What it looks at |
+|---|---|
+| `url_analysis` | A name longer than 50 characters, 13 endings such as .tk and .top, many subdomains, 11 words such as verify and login, an IP address, a link shortener, many hyphens, letters outside ASCII |
+| `domain_reputation` | The age of the name: under 30 days, 90 days or a year. Five patterns such as a name with both paypal and secure. The share of VirusTotal engines that flag it, when you give a key |
+| `certificate_analysis` | No valid certificate, one issued in the last week, a life under 90 days, a free issuer, more than five names on it |
+| `whois_analysis` | The registrar, a hidden owner, the country of the owner |
+| `dns_analysis` | A name that does not exist, no mail server, an address that starts with 185, 194, 91 or 5 |
+| `ml_detection` | A small random forest, trained at start on the 12 example links in the code |
 
-### Python API Usage
+## From Python
 
 ```python
 from phishhunter import PhishHunter
 
-# Initialize the detector
 hunter = PhishHunter()
+result = hunter.analyze_url('https://secure-login-verify.bank.example/account')
 
-# Analyze a single URL
-result = hunter.analyze_url('https://suspicious-site.com')
-
-print(f"Is Phishing: {result.is_phishing}")
-print(f"Confidence: {result.confidence_score:.2%}")
-print(f"Risk Factors: {result.risk_factors}")
-
-# Batch analysis
-urls = ['https://site1.com', 'https://site2.com']
-results = hunter.batch_analyze(urls)
+print(result.confidence_score, result.risk_factors)
+for side, found in result.details.items():
+    print(side, found['score'], found['risks'])
 ```
 
-## Configuration
+`batch_analyze` takes a list and checks five links at a time. To add a rule of your own, extend `URLAnalyzer`. Both are in [examples.py](examples.py).
 
-Create a `config.json` file to customize PhishHunter's behavior:
+## Settings
 
 ```json
 {
-  "api_keys": {
-    "virustotal": "YOUR_VIRUSTOTAL_API_KEY",
-    "urlscan": "YOUR_URLSCAN_API_KEY"
-  },
-  "detection_settings": {
-    "confidence_threshold": 0.7,
-    "max_workers": 5,
-    "timeout": 30
-  },
-  "phishing_keywords": [
-    "login", "secure", "account", "verify"
-  ]
+  "api_keys": { "virustotal": "" },
+  "detection_settings": { "confidence_threshold": 0.7, "max_workers": 5 }
 }
 ```
 
-### API Keys Setup
+On the command line `--threshold` decides, whatever the file says.
 
-1. **VirusTotal**: Get your free API key from [VirusTotal](https://www.virustotal.com/gui/join-us)
-2. **URLScan.io**: Register at [URLScan.io](https://urlscan.io/user/signup)
+## Limits
 
-## Usage Examples
+- Six scores are averaged, so the mean stays well under the highest of them. Read the sides, and start with a threshold near 0.5.
+- An ordinary Let's Encrypt certificate already earns points, and most honest small sites have one.
+- Twelve examples are too few for a classifier to be trusted. Treat its score as a demonstration.
+- The check opens a connection to the site and asks its DNS and WHOIS servers, so the owner can see your address. Check unknown links from an isolated network.
+- The links you check are written to `phishhunter.log` in the current folder.
 
-### Command Line Interface
+<!-- about -->
+## The author and the book
 
-```bash
-# Basic scan
-python phishhunter.py https://phishing-example.com
+<a href="https://cyberingulf.3li.info/"><img src="about/books-en.webp" width="360" align="right" alt="The two books standing side by side, the English textbook in front and the Arabic reference behind it"></a>
 
-# Verbose output
-python phishhunter.py https://example.com -v
+PhishHunter is by [Ali AlEnezi](https://3li.info), a senior security architect in Kuwait who leads security architecture at one of the largest financial institutions in the country and chairs cybersecurity risk committees in the financial sector in Kuwait and the Arabian Gulf.
 
-# Custom confidence threshold
-python phishhunter.py https://example.com --threshold 0.8
+Its information is used to update his textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/). Every sign has a weight and a reason in the code. When fraudsters change their habits the weight changes here, and the table of signs in the chapter follows. It adds:
 
-# Batch processing from file
-python phishhunter.py -f suspicious_urls.txt -o results.csv
+- How to examine a suspicious link step by step, from the name to the certificate and the date it was registered (chapter 2, Threat Actors and Landmark Incidents)
+- What a certificate says about the owner of a site, and what it does not (chapter 7, Cryptography and Trust Infrastructure)
+- Why a classifier trained on a handful of examples cannot be trusted (chapter 22, Emerging Technologies)
 
-# Using custom configuration
-python phishhunter.py https://example.com -c custom_config.json
-```
+<br clear="both">
 
-### Input File Format
+<div dir="rtl">
 
-Create a text file with one URL per line:
+## عن الأداة والكتاب
 
-```
-https://suspicious-site1.com
-https://phishing-example.net
-https://fake-bank-login.tk
-```
+<a href="https://gulfcyber.3li.info/"><img src="about/books-ar.webp" width="360" align="left" alt="الكتابان واقفان جنبا إلى جنب، المرجع العربي في الأمام والكتاب الإنجليزي خلفه"></a>
 
-## Detection Methods
+برنامج بلغة بايثون يفحص الرابط المشبوه من ست جهات، ويعطي كل جهة درجة مع أسبابها.
 
-PhishHunter uses multiple detection methods to identify phishing websites:
+أعدها [علي العنزي](https://3li.info)، وهو مهندس وقيادي في أمن المعلومات يقود هندسة الأمن في إحدى كبرى المؤسسات المالية في الكويت، ويرأس لجانا لمخاطر الأمن السيبراني في القطاع المالي في الكويت والخليج العربي.
 
-### 1. URL Structure Analysis
-- Domain length and complexity
-- Suspicious top-level domains (TLDs)
-- Multiple subdomains
-- Phishing keywords in URL
-- IP addresses instead of domains
-- URL shortening services
+تستخدم معلومات الأداة في تحديث كتابه [«المرجع الخليجي الشامل في الأمن السيبراني»](https://gulfcyber.3li.info/).
 
-### 2. Domain Reputation Checking
-- VirusTotal integration
-- Domain age analysis
-- Known phishing domain patterns
-- Registrar reputation
+لكل علامة في الشيفرة وزن وسبب، فإذا غير المحتالون عاداتهم تغير الوزن هنا ثم تغير جدول العلامات في الفصل.
 
-### 3. Certificate Analysis
-- SSL certificate validity
-- Certificate age and duration
-- Issuer reputation
-- Subject Alternative Names (SAN)
+- فحص الرابط المشبوه خطوة خطوة، من الاسم إلى الشهادة وتاريخ التسجيل (الفصل 2، التهديدات والمهاجمون)
+- ما تقوله الشهادة عن صاحب الموقع وما لا تقوله (الفصل 5، التشفير)
+- لماذا لا يوثق بنموذج تدرب على أمثلة قليلة (الفصل 18، الذكاء الاصطناعي وأمن المعلومات)
 
-### 4. WHOIS Analysis
-- Registration details
-- Privacy protection usage
-- Registrant country analysis
-- Registrar patterns
+<br clear="both">
 
-### 5. DNS Analysis
-- DNS record validation
-- Suspicious IP ranges
-- Missing MX records
-- DNS resolution issues
-
-### 6. Machine Learning Detection
-- Trained on phishing patterns
-- URL feature extraction
-- Advanced pattern recognition
-- Continuous learning capability
-
-## API Integration
-
-PhishHunter supports multiple security APIs:
-
-### Supported APIs
-- **VirusTotal**: Domain and URL reputation
-- **URLScan.io**: Website analysis
-- **Certificate Transparency**: Real-time certificate monitoring
-- **Custom APIs**: Extensible architecture for additional services
-
-### Adding New APIs
-
-```python
-class CustomReputationChecker:
-    def check_domain(self, domain):
-        # Implement your API logic
-        return risk_score, risk_factors
-
-# Integrate with PhishHunter
-hunter = PhishHunter()
-hunter.add_detector(CustomReputationChecker())
-```
-
-## Output Formats
-
-### JSON Output
-```json
-{
-  "url": "https://example.com",
-  "is_phishing": false,
-  "confidence_score": 0.25,
-  "detection_methods": ["url_analysis", "domain_reputation"],
-  "risk_factors": ["newly_registered_domain"],
-  "timestamp": "2025-09-26T21:30:00",
-  "details": {
-    "url_analysis": {
-      "score": 0.1,
-      "risks": ["long_domain_name"]
-    }
-  }
-}
-```
-
-### CSV Output
-```csv
-URL,Is_Phishing,Confidence_Score,Detection_Methods,Risk_Factors,Timestamp
-https://example.com,False,0.25,url_analysis;domain_reputation,newly_registered_domain,2025-09-26T21:30:00
-```
-
-## Security Considerations
-
-- **Rate Limiting**: Respects API rate limits
-- **Privacy**: No sensitive data is logged
-- **Timeout Protection**: Prevents hanging requests
-- **Error Handling**: Graceful failure handling
-- **Safe Defaults**: Conservative detection thresholds
-
-## Advanced Usage
-
-### Custom Detection Rules
-
-```python
-from phishhunter import PhishHunter, URLAnalyzer
-
-class CustomURLAnalyzer(URLAnalyzer):
-    def analyze(self, url):
-        # Add your custom logic
-        risk_score, risk_factors = super().analyze(url)
-
-        # Custom checks
-        if 'your-brand' in url:
-            risk_score += 0.5
-            risk_factors.append('brand_impersonation')
-
-        return risk_score, risk_factors
-
-# Use custom analyzer
-hunter = PhishHunter()
-hunter.url_analyzer = CustomURLAnalyzer()
-```
-
-### Monitoring Mode
-
-```python
-# Real-time monitoring (requires certstream)
-from phishhunter import CertificateMonitor
-
-monitor = CertificateMonitor()
-monitor.start_monitoring(['paypal', 'amazon', 'microsoft'])
-```
-
-## Performance
-
-- **Speed**: Analyzes 100+ URLs per minute
-- **Accuracy**: 95%+ detection rate with <2% false positives
-- **Scalability**: Multi-threaded processing
-- **Memory**: Efficient memory usage for large batches
-
-## Testing
-
-```bash
-# Run tests
-python -m pytest tests/
-
-# Run with coverage
-python -m pytest tests/ --cov=phishhunter
-
-# Lint code
-flake8 phishhunter.py
-black phishhunter.py
-```
-
-## Contributing
-
-We welcome contributions! Please see our [Contributing Guidelines](CONTRIBUTING.md) for details.
-
-### Development Setup
-
-```bash
-git clone https://github.com/SiteQ8/phishhunter.git
-cd phishhunter
-pip install -r requirements.txt
-pip install -r requirements-dev.txt
-```
-
-### Contribution Areas
-- New detection methods
-- Additional API integrations
-- Performance improvements
-- Documentation updates
-- Bug fixes and testing
+</div>
+<!-- /about -->
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## Author
-
-**Ali AlEnezi**
-- Email: [site@hotmail.com](mailto:site@hotmail.com)
-- GitHub: [@SiteQ8](https://github.com/SiteQ8)
-- LinkedIn: [Ali AlEnezi](https://linkedin.com/in/alenizi)
-
-## Acknowledgments
-
-- Certificate Transparency project for real-time certificate data
-- VirusTotal for domain reputation data
-- URLScan.io for website analysis capabilities
-- The cybersecurity community for threat intelligence
-
-## Support
-
-- **Issues**: [GitHub Issues](https://github.com/SiteQ8/phishhunter/issues)
-- **Email**: [site@hotmail.com](mailto:site@hotmail.com)
-- **Documentation**: [Wiki](https://github.com/SiteQ8/phishhunter/wiki)
-
-## Roadmap
-
-### Upcoming Features
-- [ ] Real-time Certificate Transparency monitoring
-- [ ] Advanced machine learning models
-- [ ] Web dashboard interface
-- [ ] Docker containerization
-- [ ] Cloud deployment options
-- [ ] Integration with SIEM platforms
-- [ ] Mobile application
-
-### Version History
-- **v1.0.0**: Initial release with core detection capabilities
-- **v0.9.0**: Beta version with ML integration
-- **v0.8.0**: Alpha version with basic detection
-
----
-
-⚠️ **Disclaimer**: PhishHunter is designed for legitimate security research and protection purposes only. Users are responsible for ensuring compliance with applicable laws and regulations when using this tool.
-
-🔒 **Responsible Disclosure**: If you discover security vulnerabilities, please report them responsibly to [site@hotmail.com](mailto:site@hotmail.com).
+MIT, see [LICENSE](LICENSE).
