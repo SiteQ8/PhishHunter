@@ -40,7 +40,7 @@ https://secure-login-verify.bank.example/account
 |---|---|
 | `-f links.txt` | Checks the links in a file, one on each line |
 | `-o results.json` | Saves the results, as `.json` or `.csv` |
-| `--threshold 0.5` | Mean score from which a link counts as phishing, 0.7 if you leave it out |
+| `--threshold 0.5` | Mean score from which a link counts as phishing. Without it the settings decide, and without settings it is 0.7 |
 | `-c config.json` | Reads your keys and settings |
 | `-v` | Shows what each step does |
 
@@ -53,8 +53,8 @@ Each side is scored from 0 to 1, and the result is their mean.
 | Side | What it looks at |
 |---|---|
 | `url_analysis` | A name longer than 50 characters, 13 endings such as .tk and .top, many subdomains, 11 words such as verify and login, an IP address, a link shortener, many hyphens, letters outside ASCII |
-| `domain_reputation` | The age of the name: under 30 days, 90 days or a year. Five patterns such as a name with both paypal and secure. The share of VirusTotal engines that flag it, when you give a key |
-| `certificate_analysis` | No valid certificate, one issued in the last week, a life under 90 days, a free issuer, more than five names on it |
+| `domain_reputation` | The age of the name: under 30 days, 90 days or a year. Five patterns such as a name with both paypal and secure. The share of VirusTotal engines that call it malicious or suspicious, when you give a key |
+| `certificate_analysis` | No valid certificate, more than five names on it, or one issued in the last week when it was made to last more than 100 days. The free certificate that most honest small sites have adds nothing |
 | `whois_analysis` | The registrar, a hidden owner, the country of the owner |
 | `dns_analysis` | A name that does not exist, no mail server, an address that starts with 185, 194, 91 or 5 |
 | `ml_detection` | A small random forest, trained at start on the 12 example links in the code |
@@ -79,19 +79,38 @@ for side, found in result.details.items():
 ```json
 {
   "api_keys": { "virustotal": "" },
-  "detection_settings": { "confidence_threshold": 0.7, "max_workers": 5 }
+  "detection_settings": { "confidence_threshold": 0.7, "max_workers": 5, "timeout": 10 },
+  "phishing_keywords": ["login", "verify", "account"]
 }
 ```
 
-On the command line `--threshold` decides, whatever the file says.
+| Setting | What it does |
+|---|---|
+| `virustotal` | Your key for the VirusTotal API, version 3. Without one the question is not asked. A wrong key or a used up quota is written to the log |
+| `confidence_threshold` | Mean score from which a link counts as phishing |
+| `max_workers` | How many links are checked at a time |
+| `timeout` | Seconds to wait for VirusTotal, for the certificate and for DNS |
+| `phishing_keywords` | Your own words in place of the 11 that `url_analysis` looks for |
+
+Leave out what you do not want to change.
 
 ## Limits
 
 - Six scores are averaged, so the mean stays well under the highest of them. Read the sides, and start with a threshold near 0.5.
-- An ordinary Let's Encrypt certificate already earns points, and most honest small sites have one.
 - Twelve examples are too few for a classifier to be trusted. Treat its score as a demonstration.
 - The check opens a connection to the site and asks its DNS and WHOIS servers, so the owner can see your address. Check unknown links from an isolated network.
 - The links you check are written to `phishhunter.log` in the current folder.
+
+Scores changed in 1.1.0, see the [changelog](CHANGELOG.md).
+
+## Tests
+
+```bash
+pip install pytest
+python -m pytest
+```
+
+They stay on your machine: VirusTotal and the certificate are stand-ins.
 
 <!-- about -->
 ## The author and the book
@@ -100,10 +119,10 @@ On the command line `--threshold` decides, whatever the file says.
 
 PhishHunter is by [Ali AlEnezi](https://3li.info), a senior security architect in Kuwait who leads security architecture at one of the largest financial institutions in the country and chairs cybersecurity risk committees in the financial sector in Kuwait and the Arabian Gulf.
 
-Its information is used to update his textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/). Every sign has a weight and a reason in the code. When fraudsters change their habits the weight changes here, and the table of signs in the chapter follows. It adds:
+Its information is used to update his textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/). Every sign has a weight and a reason in the code. When fraudsters change their habits the weights change, and they show the book which signs to explain first. It adds:
 
-- How to examine a suspicious link step by step, from the name to the certificate and the date it was registered (chapter 2, Threat Actors and Landmark Incidents)
-- What a certificate says about the owner of a site, and what it does not (chapter 7, Cryptography and Trust Infrastructure)
+- How to examine a suspicious link in stages, from the name to the certificate and the date it was registered (chapter 2, Threat Actors and Landmark Incidents)
+- How far a certificate vouches for the owner of a site (chapter 7, Cryptography and Trust Infrastructure)
 - Why a classifier trained on a handful of examples cannot be trusted (chapter 22, Emerging Technologies)
 
 <br clear="both">
@@ -114,16 +133,16 @@ Its information is used to update his textbook, [Cybersecurity in the Gulf](http
 
 <a href="https://gulfcyber.3li.info/"><img src="about/books-ar.webp" width="360" align="left" alt="الكتابان واقفان جنبا إلى جنب، المرجع العربي في الأمام والكتاب الإنجليزي خلفه"></a>
 
-برنامج بلغة بايثون يفحص الرابط المشبوه من ست جهات، ويعطي كل جهة درجة مع أسبابها.
+برنامج بلغة بايثون يفحص الرابط المشبوه من ستة جوانب، ويعطي كل جانب درجة مع أسبابها.
 
 أعدها [علي العنزي](https://3li.info)، وهو مهندس وقيادي في أمن المعلومات يقود هندسة الأمن في إحدى كبرى المؤسسات المالية في الكويت، ويرأس لجانا لمخاطر الأمن السيبراني في القطاع المالي في الكويت والخليج العربي.
 
 تستخدم معلومات الأداة في تحديث كتابه [«المرجع الخليجي الشامل في الأمن السيبراني»](https://gulfcyber.3li.info/).
 
-لكل علامة في الشيفرة وزن وسبب، فإذا غير المحتالون عاداتهم تغير الوزن هنا ثم تغير جدول العلامات في الفصل.
+لكل علامة في الشيفرة وزن وسبب، فإذا غير المحتالون عاداتهم تغيرت الأوزان، ودلت الكتاب على العلامات التي تستحق الشرح أولا.
 
-- فحص الرابط المشبوه خطوة خطوة، من الاسم إلى الشهادة وتاريخ التسجيل (الفصل 2، التهديدات والمهاجمون)
-- ما تقوله الشهادة عن صاحب الموقع وما لا تقوله (الفصل 5، التشفير)
+- فحص الرابط المشبوه على مراحل، من الاسم إلى الشهادة وتاريخ التسجيل (الفصل 2، التهديدات والمهاجمون)
+- حدود ما تثبته الشهادة عن صاحب الموقع (الفصل 5، التشفير)
 - لماذا لا يوثق بنموذج تدرب على أمثلة قليلة (الفصل 18، الذكاء الاصطناعي وأمن المعلومات)
 
 <br clear="both">

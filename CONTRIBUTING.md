@@ -5,6 +5,7 @@ git clone https://github.com/SiteQ8/PhishHunter.git
 cd PhishHunter
 python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest
 python examples.py
 ```
 

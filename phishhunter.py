@@ -15,7 +15,7 @@ import ssl
 import whois
 import dns.resolver
 import urllib.parse
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 from dataclasses import dataclass, asdict
 import argparse
@@ -45,6 +45,14 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+__version__ = '1.1.0'
+
+
+def host_of(url: str) -> str:
+    """The name in a link, without the port or what stands before an @"""
+    return urllib.parse.urlparse(url).hostname or ''
+
+
 @dataclass
 class DetectionResult:
     """Container for detection results"""
@@ -64,15 +72,16 @@ class PhishHunter:
         self.config = self._load_config(config_file)
         self.session = requests.Session()
         self.session.headers.update({
-            'User-Agent': 'PhishHunter/1.0.0 (Security Research Tool)'
+            'User-Agent': f'PhishHunter/{__version__} (Security Research Tool)'
         })
 
         # Initialize detection modules
-        self.url_analyzer = URLAnalyzer()
-        self.domain_checker = DomainReputationChecker(self.config.get('api_keys', {}))
-        self.cert_analyzer = CertificateAnalyzer()
+        timeout = self.config['detection_settings']['timeout']
+        self.url_analyzer = URLAnalyzer(self.config['phishing_keywords'])
+        self.domain_checker = DomainReputationChecker(self.config['api_keys'], timeout)
+        self.cert_analyzer = CertificateAnalyzer(timeout)
         self.whois_analyzer = WHOISAnalyzer()
-        self.dns_analyzer = DNSAnalyzer()
+        self.dns_analyzer = DNSAnalyzer(timeout)
 
         if ML_AVAILABLE:
             self.ml_detector = MLPhishingDetector()
@@ -83,27 +92,26 @@ class PhishHunter:
         """Load configuration from file or use defaults"""
         default_config = {
             'api_keys': {
-                'virustotal': '',
-                'urlscan': '',
-                'domain_reputation': ''
+                'virustotal': ''
             },
             'detection_settings': {
                 'confidence_threshold': 0.7,
                 'max_workers': 5,
-                'timeout': 30
+                'timeout': 10
             },
-            'phishing_keywords': [
-                'login', 'secure', 'account', 'verify', 'update', 'suspended',
-                'paypal', 'amazon', 'microsoft', 'apple', 'google', 'facebook',
-                'bank', 'credit', 'visa', 'mastercard', 'bitcoin'
-            ]
+            'phishing_keywords': list(URLAnalyzer.WORDS)
         }
 
         if config_file and Path(config_file).exists():
             try:
                 with open(config_file, 'r') as f:
                     user_config = json.load(f)
-                    default_config.update(user_config)
+                # A file may set one value of a group and leave the rest
+                for key, value in user_config.items():
+                    if isinstance(value, dict) and isinstance(default_config.get(key), dict):
+                        default_config[key].update(value)
+                    else:
+                        default_config[key] = value
             except Exception as e:
                 logger.warning(f"Failed to load config file: {e}")
 
@@ -264,21 +272,23 @@ class PhishHunter:
 class URLAnalyzer:
     """URL structure analysis for phishing indicators"""
 
-    def __init__(self):
+    WORDS = [
+        'secure', 'account', 'verify', 'login', 'update', 'suspended',
+        'confirm', 'validation', 'security', 'alert', 'warning'
+    ]
+
+    def __init__(self, keywords: Optional[List[str]] = None):
         self.suspicious_tlds = [
             '.tk', '.ml', '.ga', '.cf', '.click', '.download', '.site',
             '.top', '.win', '.bid', '.loan', '.date', '.review'
         ]
 
-        self.phishing_keywords = [
-            'secure', 'account', 'verify', 'login', 'update', 'suspended',
-            'confirm', 'validation', 'security', 'alert', 'warning'
-        ]
+        self.phishing_keywords = [k.lower() for k in (self.WORDS if keywords is None else keywords)]
 
     def analyze(self, url: str) -> Tuple[float, List[str]]:
         """Analyze URL structure for phishing indicators"""
         parsed_url = urllib.parse.urlparse(url)
-        domain = parsed_url.netloc.lower()
+        domain = host_of(url)
         path = parsed_url.path.lower()
         query = parsed_url.query.lower()
 
@@ -336,15 +346,17 @@ class URLAnalyzer:
         return min(risk_score, 1.0), risk_factors
 
 class DomainReputationChecker:
-    """Check domain reputation using various APIs"""
+    """The age of a name, and what VirusTotal says about it when there is a key"""
 
-    def __init__(self, api_keys: Dict[str, str]):
+    VIRUSTOTAL = 'https://www.virustotal.com/api/v3/domains/'
+
+    def __init__(self, api_keys: Dict[str, str], timeout: float = 10):
         self.api_keys = api_keys
+        self.timeout = timeout
 
     def check_domain(self, url: str) -> Tuple[float, List[str]]:
         """Check domain reputation using multiple sources"""
-        parsed_url = urllib.parse.urlparse(url)
-        domain = parsed_url.netloc
+        domain = host_of(url)
 
         risk_score = 0.0
         risk_factors = []
@@ -374,27 +386,25 @@ class DomainReputationChecker:
         return min(risk_score, 1.0), risk_factors
 
     def _check_virustotal(self, domain: str) -> Tuple[float, List[str]]:
-        """Check domain with VirusTotal API"""
+        """The share of VirusTotal engines that call the name malicious or suspicious"""
         api_key = self.api_keys.get('virustotal')
         if not api_key:
             return 0.0, []
 
-        url = f"https://www.virustotal.com/vtapi/v2/domain/report"
-        params = {'apikey': api_key, 'domain': domain}
+        response = requests.get(
+            self.VIRUSTOTAL + urllib.parse.quote(domain, safe=''),
+            headers={'x-apikey': api_key}, timeout=self.timeout
+        )
+        if response.status_code == 404:  # a name VirusTotal has not seen
+            return 0.0, []
+        response.raise_for_status()  # a wrong key or a used up quota goes to the log
 
-        response = requests.get(url, params=params, timeout=10)
-
-        if response.status_code == 200:
-            data = response.json()
-            if data.get('response_code') == 1:
-                positives = data.get('positives', 0)
-                total = data.get('total', 1)
-
-                if positives > 0:
-                    score = positives / total
-                    return score, [f'virustotal_detection_{positives}_{total}']
-
-        return 0.0, []
+        stats = response.json()['data']['attributes'].get('last_analysis_stats', {})
+        flagged = stats.get('malicious', 0) + stats.get('suspicious', 0)
+        engines = sum(stats.values()) - stats.get('timeout', 0)
+        if flagged == 0:
+            return 0.0, []
+        return flagged / engines, [f'virustotal_detection_{flagged}_{engines}']
 
     def _check_domain_age(self, domain: str) -> Tuple[float, List[str]]:
         """Check if domain is newly registered (suspicious)"""
@@ -440,19 +450,21 @@ class DomainReputationChecker:
 class CertificateAnalyzer:
     """Analyze SSL certificates for phishing indicators"""
 
+    def __init__(self, timeout: float = 10):
+        self.timeout = timeout
+
     def analyze_certificate(self, url: str) -> Tuple[float, List[str]]:
         """Analyze SSL certificate for suspicious patterns"""
-        parsed_url = urllib.parse.urlparse(url)
-        domain = parsed_url.netloc
-        port = 443
+        domain = host_of(url)
 
         risk_score = 0.0
         risk_factors = []
 
         try:
-            # Get certificate information
+            link = urllib.parse.urlparse(url)
+            port = link.port if link.scheme == 'https' and link.port else 443
             context = ssl.create_default_context()
-            with socket.create_connection((domain, port), timeout=10) as sock:
+            with socket.create_connection((domain, port), timeout=self.timeout) as sock:
                 with context.wrap_socket(sock, server_hostname=domain) as ssock:
                     cert = ssock.getpeercert()
 
@@ -462,30 +474,14 @@ class CertificateAnalyzer:
 
             validity_days = (not_after - not_before).days
 
-            # Short validity periods can be suspicious
-            if validity_days < 90:
-                risk_score += 0.3
-                risk_factors.append('short_certificate_validity')
-
-            # Check if certificate is very new
-            days_since_issued = (datetime.now() - not_before).days
-            if days_since_issued < 7:
+            # A free issuer and a short life say nothing: Let's Encrypt gives 90 days, 64 from
+            # February 2027 and 45 from February 2028, to honest sites as to others. Such a
+            # certificate is replaced every few weeks, so a new one is only worth a look when
+            # it was made to last.
+            days_since_issued = (datetime.now(timezone.utc).replace(tzinfo=None) - not_before).days
+            if days_since_issued < 7 and validity_days > 100:
                 risk_score += 0.4
                 risk_factors.append('newly_issued_certificate')
-
-            # Check issuer
-            issuer = cert.get('issuer', [])
-            issuer_name = ''
-            for item in issuer:
-                if item[0][0] == 'organizationName':
-                    issuer_name = item[0][1].lower()
-                    break
-
-            # Free certificate authorities might be used by phishers
-            free_cas = ['let\'s encrypt', 'cloudflare']
-            if any(ca in issuer_name for ca in free_cas):
-                risk_score += 0.1
-                risk_factors.append('free_certificate_authority')
 
             # Check subject alternative names
             san_list = []
@@ -511,8 +507,7 @@ class WHOISAnalyzer:
 
     def analyze_domain(self, url: str) -> Tuple[float, List[str]]:
         """Analyze WHOIS data for phishing indicators"""
-        parsed_url = urllib.parse.urlparse(url)
-        domain = parsed_url.netloc
+        domain = host_of(url)
 
         risk_score = 0.0
         risk_factors = []
@@ -551,17 +546,19 @@ class WHOISAnalyzer:
 class DNSAnalyzer:
     """Analyze DNS records for suspicious patterns"""
 
+    def __init__(self, timeout: float = 10):
+        self.timeout = timeout
+
     def analyze_dns(self, url: str) -> Tuple[float, List[str]]:
         """Analyze DNS records for phishing indicators"""
-        parsed_url = urllib.parse.urlparse(url)
-        domain = parsed_url.netloc
+        domain = host_of(url)
 
         risk_score = 0.0
         risk_factors = []
 
         try:
             # Check A records
-            answers = dns.resolver.resolve(domain, 'A')
+            answers = dns.resolver.resolve(domain, 'A', lifetime=self.timeout)
             ip_addresses = [str(rdata) for rdata in answers]
 
             # Check for suspicious IP ranges
@@ -572,7 +569,7 @@ class DNSAnalyzer:
 
             # Check MX records
             try:
-                mx_answers = dns.resolver.resolve(domain, 'MX')
+                mx_answers = dns.resolver.resolve(domain, 'MX', lifetime=self.timeout)
                 if not mx_answers:
                     risk_score += 0.1
                     risk_factors.append('no_mx_records')
@@ -666,7 +663,8 @@ def main():
     parser.add_argument('-o', '--output', help='save the results to a .json or .csv file')
     parser.add_argument('-c', '--config', help='configuration file')
     parser.add_argument('-v', '--verbose', action='store_true', help='show what each step does')
-    parser.add_argument('--threshold', type=float, default=0.7, help='mean score from which a link counts as phishing (default 0.7)')
+    parser.add_argument('--threshold', type=float, help='mean score from which a link counts as phishing (0.7, or what the configuration file says)')
+    parser.add_argument('--version', action='version', version=f'PhishHunter {__version__}')
 
     args = parser.parse_args()
 
@@ -696,8 +694,8 @@ def main():
         parser.print_help()
         sys.exit(1)
 
-    # Update confidence threshold if specified
-    hunter.config['detection_settings']['confidence_threshold'] = args.threshold
+    if args.threshold is not None:
+        hunter.config['detection_settings']['confidence_threshold'] = args.threshold
 
     # Analyze URLs
     if len(urls_to_analyze) == 1:
