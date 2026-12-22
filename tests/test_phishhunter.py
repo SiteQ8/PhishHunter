@@ -2,8 +2,12 @@
 
 import http.server
 import json
+import subprocess
+import sys
 import threading
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -124,7 +128,7 @@ def test_every_setting_does_something(tmp_path):
     config.write_text(json.dumps({'detection_settings': {'timeout': 3}, 'phishing_keywords': ['Hisabi']}))
     hunter = PhishHunter(str(config))
     settings = hunter.config['detection_settings']
-    assert (settings['timeout'], settings['confidence_threshold'], settings['max_workers']) == (3, 0.7, 5)
+    assert (settings['timeout'], settings['confidence_threshold'], settings['max_workers']) == (3, 0.3, 5)
     assert {hunter.domain_checker.timeout, hunter.cert_analyzer.timeout, hunter.dns_analyzer.timeout} == {3}
     assert hunter.url_analyzer.analyze('https://hisabi-login.example/')[1] == ['phishing_keyword_hisabi']
     assert set(hunter.config['api_keys']) == {'virustotal'}
@@ -145,3 +149,47 @@ def test_the_threshold_of_the_file_holds_on_the_command_line(tmp_path, monkeypat
 
     assert run()
     assert not run('--threshold', '0.9')
+
+
+def site(monkeypatch, days, owner, mail):
+    """A site that answers: so many days old, with this name as its owner, with or without a mail server"""
+    certificate(monkeypatch, 90, 20)
+    monkeypatch.setattr(phishhunter.whois, 'whois', lambda name: SimpleNamespace(
+        creation_date=datetime.now() - timedelta(days=days), registrar=None, registrant_name=owner, registrant_country=None))
+    resolver = phishhunter.dns.resolver
+
+    def resolve(name, kind, **_):
+        if kind == 'MX' and not mail:
+            raise resolver.NoAnswer()
+        return ['203.0.113.24']
+
+    monkeypatch.setattr(resolver, 'resolve', resolve)
+
+
+def test_an_ordinary_lure_is_above_the_threshold_and_an_old_shop_is_not(monkeypatch):
+    pytest.importorskip('sklearn')
+    site(monkeypatch, 6, 'Domain Privacy Service', mail=False)
+    lure = PhishHunter().analyze_url('https://secure.verify.parcel-fee.pay.example/login')
+    assert lure.is_phishing and round(lure.confidence_score, 2) == 0.33
+    assert lure.details['certificate_analysis'] == {'score': 0.0, 'risks': []}  # its certificate is in order
+    site(monkeypatch, 3300, 'The Old Bakery', mail=True)
+    shop = PhishHunter().analyze_url('https://www.old-bakery.example/')
+    assert not shop.is_phishing and shop.confidence_score < 0.1
+
+
+def test_long_reasons_break_under_their_own_column():
+    found = {'score': 0.4, 'risks': [f'phishing_keyword_{word}' for word in ('secure', 'account', 'verify')]}
+    lines = phishhunter.side_line('url_analysis', found, 80).split('\n')
+    assert len(lines) == 2 and max(map(len, lines)) <= 80
+    assert lines[0].index('phishing_') == lines[1].index('phishing_')
+    assert '\n' not in phishhunter.side_line('url_analysis', found)  # into a file or a pipe: one line for a side
+
+
+@pytest.mark.parametrize('verbose', [False, True])
+def test_the_steps_are_on_the_screen_only_when_asked_for(tmp_path, verbose):
+    program = Path(phishhunter.__file__).resolve()
+    run = subprocess.run([sys.executable, str(program), '-f', 'nothing.txt', *(['-v'] if verbose else [])],
+                         cwd=tmp_path, capture_output=True, text=True)
+    assert 'File not found: nothing.txt' in run.stderr
+    assert ('initialized' in run.stderr) is verbose
+    assert 'initialized' in (tmp_path / 'phishhunter.log').read_text()

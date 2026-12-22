@@ -8,7 +8,7 @@ from pathlib import Path
 
 CONFIG = {
     "api_keys": {"virustotal": ""},
-    "detection_settings": {"confidence_threshold": 0.7, "max_workers": 5, "timeout": 10},
+    "detection_settings": {"confidence_threshold": 0.3, "max_workers": 5, "timeout": 10},
 }
 
 

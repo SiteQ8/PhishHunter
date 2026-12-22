@@ -23,6 +23,8 @@ import logging
 import concurrent.futures
 from pathlib import Path
 import csv
+import shutil
+import textwrap
 
 # Import optional ML libraries
 try:
@@ -34,14 +36,13 @@ except ImportError:
     ML_AVAILABLE = False
     print("scikit-learn is not installed, so the classifier is left out.")
 
-# Setup logging
+# Every step goes to the file. The terminal shows errors, and the steps too with -v
+screen = logging.StreamHandler()
+screen.setLevel(logging.ERROR)
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.FileHandler('phishhunter.log'),
-        logging.StreamHandler()
-    ]
+    handlers=[logging.FileHandler('phishhunter.log'), screen]
 )
 logger = logging.getLogger(__name__)
 
@@ -95,7 +96,7 @@ class PhishHunter:
                 'virustotal': ''
             },
             'detection_settings': {
-                'confidence_threshold': 0.7,
+                'confidence_threshold': 0.3,
                 'max_workers': 5,
                 'timeout': 10
             },
@@ -658,6 +659,16 @@ if ML_AVAILABLE:
                 logger.warning(f"ML prediction failed: {e}")
                 return 0.0, ['ml_prediction_failed']
 
+def side_line(side: str, found: Dict, width: int = 0) -> str:
+    """One side of the result. In a terminal of that width the reasons break under their own column"""
+    start = f"  {side:22} {found['score']:.2f}  "
+    reasons = ', '.join(found['risks']) or 'nothing found'
+    if width < len(start) + 24:
+        return start + reasons
+    return textwrap.fill(reasons, width, initial_indent=start, subsequent_indent=' ' * len(start),
+                         break_long_words=False, break_on_hyphens=False)
+
+
 def main():
     """Main function for CLI usage"""
     parser = argparse.ArgumentParser(description='PhishHunter: looks at a link from six sides and says how likely it is to be phishing')
@@ -666,13 +677,14 @@ def main():
     parser.add_argument('-o', '--output', help='save the results to a .json or .csv file')
     parser.add_argument('-c', '--config', help='configuration file')
     parser.add_argument('-v', '--verbose', action='store_true', help='show what each step does')
-    parser.add_argument('--threshold', type=float, help='mean score from which a link counts as phishing (0.7, or what the configuration file says)')
+    parser.add_argument('--threshold', type=float, help='mean score from which a link counts as phishing (0.3, or what the configuration file says)')
     parser.add_argument('--version', action='version', version=f'PhishHunter {__version__}')
 
     args = parser.parse_args()
 
     if args.verbose:
         logging.getLogger().setLevel(logging.DEBUG)
+        screen.setLevel(logging.DEBUG)
 
     # Initialize PhishHunter
     hunter = PhishHunter(args.config)
@@ -708,11 +720,12 @@ def main():
         results = hunter.batch_analyze(urls_to_analyze)
 
     # Display results
+    width = shutil.get_terminal_size().columns if sys.stdout.isatty() else 0
     for result in results:
         print(f"\n{result.url}")
         print(f"  {'Phishing' if result.is_phishing else 'Below the threshold'}, mean score {result.confidence_score:.2f}")
         for method, found in result.details.items():
-            print(f"  {method:22} {found['score']:.2f}  {', '.join(found['risks']) or 'nothing found'}")
+            print(side_line(method, found, width))
 
     # Save results if output file specified
     if args.output:

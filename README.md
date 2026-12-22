@@ -25,7 +25,7 @@ python phishhunter.py https://secure-login-verify.bank.example/account
 
 ```
 https://secure-login-verify.bank.example/account
-  Below the threshold, mean score 0.47
+  Phishing, mean score 0.47
   url_analysis           0.40  phishing_keyword_secure, phishing_keyword_account, phishing_keyword_verify, phishing_keyword_login
   domain_reputation      0.09  whois_lookup_failed
   certificate_analysis   0.50  certificate_error
@@ -40,7 +40,7 @@ https://secure-login-verify.bank.example/account
 |---|---|
 | `-f links.txt` | Checks the links in a file, one on each line |
 | `-o results.json` | Saves the results, as `.json` or `.csv` |
-| `--threshold 0.5` | Mean score from which a link counts as phishing. Without it the settings decide, and without settings it is 0.7 |
+| `--threshold 0.4` | Mean score from which a link counts as phishing. Without it the settings decide, and without settings it is 0.3 |
 | `-c config.json` | Reads your keys and settings |
 | `-v` | Shows what each step does |
 
@@ -79,7 +79,7 @@ for side, found in result.details.items():
 ```json
 {
   "api_keys": { "virustotal": "" },
-  "detection_settings": { "confidence_threshold": 0.7, "max_workers": 5, "timeout": 10 },
+  "detection_settings": { "confidence_threshold": 0.3, "max_workers": 5, "timeout": 10 },
   "phishing_keywords": ["login", "verify", "account"]
 }
 ```
@@ -96,7 +96,7 @@ Leave out what you do not want to change.
 
 ## Limits
 
-- Six scores are averaged, so the mean stays well under the highest of them. Read the sides, and start with a threshold near 0.5.
+- Six scores are averaged, so the mean stays well under the highest of them: a side that finds everything wrong moves it by a sixth. Read the sides, and use the mean to sort many links.
 - Twelve examples are too few for a classifier to be trusted. Treat its score as a demonstration.
 - The check opens a connection to the site and asks its DNS and WHOIS servers, so the owner can see your address. Check unknown links from an isolated network.
 - The links you check are written to `phishhunter.log` in the current folder.

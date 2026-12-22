@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The default threshold is 0.3. It was 0.7, which a mean of six scores hardly ever reaches: a site six days old, with a hidden owner and three words of a lure in its name, has 0.33 and was reported as below the threshold. A threshold in your own settings holds as before
+- The terminal shows the result alone. The steps are in `phishhunter.log`, and on the screen with `-v`
+- Long reasons break under their own column
 - A name without a mail server is reported as `no_mx_records`. It was reported as a failed DNS question, with the same 0.1
 
 ## 1.1.0, 22 December 2026
