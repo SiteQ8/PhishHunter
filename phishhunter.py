@@ -1,31 +1,21 @@
 #!/usr/bin/env python3
 """
-PhishHunter - Phishing Website Detection Tool
-Author: Ali AlEnezi
-Email: site@hotmail.com
-GitHub: https://github.com/SiteQ8/
-Version: 1.0.0
+PhishHunter: looks at a link from six sides and says how likely it is to be phishing.
+Author: Ali AlEnezi, https://github.com/SiteQ8
 
-A Python tool for detecting phishing websites using multiple detection methods:
-- URL structure analysis
-- Domain reputation checking
-- Certificate transparency monitoring
-- WHOIS analysis
-- Machine learning-based detection
-- DNS analysis
+The link itself, the reputation and age of the name, the certificate, WHOIS, DNS and a small classifier.
 """
 
 import re
+import sys
 import json
-import time
-import hashlib
 import requests
 import socket
 import ssl
 import whois
 import dns.resolver
 import urllib.parse
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 from dataclasses import dataclass, asdict
 import argparse
@@ -42,7 +32,7 @@ try:
     ML_AVAILABLE = True
 except ImportError:
     ML_AVAILABLE = False
-    print("Warning: Machine learning libraries not available. Install scikit-learn and numpy for ML features.")
+    print("scikit-learn is not installed, so the classifier is left out.")
 
 # Setup logging
 logging.basicConfig(
@@ -654,7 +644,7 @@ if ML_AVAILABLE:
 
             try:
                 features = self.vectorizer.transform([url])
-                probability = self.model.predict_proba(features)[0][1]  # Probability of phishing
+                probability = float(self.model.predict_proba(features)[0][1])
 
                 risk_factors = []
                 if probability > 0.7:
@@ -670,13 +660,13 @@ if ML_AVAILABLE:
 
 def main():
     """Main function for CLI usage"""
-    parser = argparse.ArgumentParser(description='PhishHunter - Advanced Phishing Detection Tool')
-    parser.add_argument('urls', nargs='*', help='URLs to analyze')
-    parser.add_argument('-f', '--file', help='File containing URLs to analyze (one per line)')
-    parser.add_argument('-o', '--output', help='Output file for results (JSON or CSV)')
-    parser.add_argument('-c', '--config', help='Configuration file path')
-    parser.add_argument('-v', '--verbose', action='store_true', help='Verbose output')
-    parser.add_argument('--threshold', type=float, default=0.7, help='Phishing detection threshold')
+    parser = argparse.ArgumentParser(description='PhishHunter: looks at a link from six sides and says how likely it is to be phishing')
+    parser.add_argument('urls', nargs='*', help='links to check')
+    parser.add_argument('-f', '--file', help='file with one link per line')
+    parser.add_argument('-o', '--output', help='save the results to a .json or .csv file')
+    parser.add_argument('-c', '--config', help='configuration file')
+    parser.add_argument('-v', '--verbose', action='store_true', help='show what each step does')
+    parser.add_argument('--threshold', type=float, default=0.7, help='mean score from which a link counts as phishing (default 0.7)')
 
     args = parser.parse_args()
 
@@ -717,28 +707,20 @@ def main():
         results = hunter.batch_analyze(urls_to_analyze)
 
     # Display results
-    print("\n" + "="*80)
-    print("PHISHHUNTER DETECTION RESULTS")
-    print("="*80)
-
     for result in results:
-        status = "🚨 PHISHING DETECTED" if result.is_phishing else "✅ LIKELY SAFE"
-        print(f"\n{status}")
-        print(f"URL: {result.url}")
-        print(f"Confidence: {result.confidence_score:.1%}")
-        print(f"Detection Methods: {', '.join(result.detection_methods)}")
-
-        if result.risk_factors:
-            print(f"Risk Factors: {', '.join(result.risk_factors)}")
+        print(f"\n{result.url}")
+        print(f"  {'Phishing' if result.is_phishing else 'Below the threshold'}, mean score {result.confidence_score:.2f}")
+        for method, found in result.details.items():
+            print(f"  {method:22} {found['score']:.2f}  {', '.join(found['risks']) or 'nothing found'}")
 
     # Save results if output file specified
     if args.output:
         hunter.save_results(results, args.output)
-        print(f"\nResults saved to: {args.output}")
+        print(f"\nSaved to {args.output}")
 
     # Summary
     phishing_count = sum(1 for r in results if r.is_phishing)
-    print(f"\nSummary: {phishing_count}/{len(results)} URLs flagged as potential phishing")
+    print(f"\n{phishing_count} of {len(results)} above the threshold")
 
 if __name__ == '__main__':
     main()

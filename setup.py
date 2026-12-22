@@ -2,7 +2,7 @@
 """
 Setup script for PhishHunter
 """
-from setuptools import setup, find_packages
+from setuptools import setup
 
 with open("README.md", "r", encoding="utf-8") as fh:
     long_description = fh.read()
@@ -15,11 +15,11 @@ setup(
     version="1.0.0",
     author="Ali AlEnezi",
     author_email="site@hotmail.com",
-    description="Advanced Phishing Website Detection Tool",
+    description="Looks at a link from six sides and says how likely it is to be phishing",
     long_description=long_description,
     long_description_content_type="text/markdown",
     url="https://github.com/SiteQ8/phishhunter",
-    packages=find_packages(),
+    py_modules=["phishhunter"],
     classifiers=[
         "Development Status :: 4 - Beta",
         "Intended Audience :: Information Technology",
