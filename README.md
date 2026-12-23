@@ -1,15 +1,14 @@
-<!-- logo -->
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="about/logo-dark.svg">
-    <img src="about/logo.svg" height="84" alt="PhishHunter">
-  </picture>
-</p>
-<!-- /logo -->
+# <img src="about/mark.svg" width="36" height="36" alt="" align="center"> PhishHunter
 
-# PhishHunter
+<!-- film -->
+![Ten seconds of PhishHunter: an old bakery scores 0.06, then a parcel fee scores 0.33, with what each of the six sides found](about/flow.gif)
 
-PhishHunter takes a link, looks at it from six sides and gives each side a score with its reasons. It is a single Python file for the command line, and it can be called from your own code.
+Looks at a suspicious link from six sides and explains its score.
+
+**[How it works](https://github.3li.info/phishhunter/)** | [بالعربية](#بالعربية)
+<!-- /film -->
+
+It is a single Python file for the command line, and your own code can call it too.
 
 ## Run it
 
@@ -113,37 +112,31 @@ python -m pytest
 They stay on your machine: VirusTotal, the certificate and DNS are stand-ins.
 
 <!-- about -->
-## The author and the book
+## In my textbook
 
-<a href="https://cyberingulf.3li.info/"><img src="about/books-en.webp" width="360" align="right" alt="The two books standing side by side, the English textbook in front and the Arabic reference behind it"></a>
+<a href="https://cyberingulf.3li.info/"><img src="about/books-en.webp" width="280" align="right" alt="The two books standing side by side, the English textbook in front and the Arabic reference behind it"></a>
 
-PhishHunter is by [Ali AlEnezi](https://3li.info), a senior security architect in Kuwait who leads security architecture at one of the largest financial institutions in the country and chairs cybersecurity risk committees in the financial sector in Kuwait and the Arabian Gulf.
+My textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/), takes three things from this tool: the order of the examination, from the name to the day it was registered, in chapter 2, how far a certificate vouches for anyone in chapter 7, and in chapter 22 a model that saw too few examples to be trusted.
 
-Its information is used to update his textbook, [Cybersecurity in the Gulf](https://cyberingulf.3li.info/). Every sign has a weight and a reason in the code. When fraudsters change their habits the weights change, and they show the book which signs to explain first. It adds:
-
-- How to examine a suspicious link in stages, from the name to the certificate and the date it was registered (chapter 2, Threat Actors and Landmark Incidents)
-- How far a certificate vouches for the owner of a site (chapter 7, Cryptography and Trust Infrastructure)
-- Why a classifier trained on a handful of examples cannot be trusted (chapter 22, Emerging Technologies)
+PhishHunter is the work of [Ali AlEnezi](https://3li.info), a senior security architect in Kuwait. [My other tools](https://github.3li.info/)
 
 <br clear="both">
 
 <div dir="rtl">
 
-## عن الأداة والكتاب
+## بالعربية
 
-<a href="https://gulfcyber.3li.info/"><img src="about/books-ar.webp" width="360" align="left" alt="الكتابان واقفان جنبا إلى جنب، المرجع العربي في الأمام والكتاب الإنجليزي خلفه"></a>
+<!-- film-ar -->
+يفحص الرابط المشبوه من ستة جوانب ويشرح درجته.
 
-برنامج بلغة بايثون يفحص الرابط المشبوه من ستة جوانب، ويعطي كل جانب درجة مع أسبابها.
+**[شرحها](https://github.3li.info/phishhunter/ar/)**
+<!-- /film-ar -->
 
-الأداة من إعداد [علي العنزي](https://3li.info)، وهو مهندس وقيادي في أمن المعلومات يقود هندسة الأمن في إحدى كبرى المؤسسات المالية في الكويت، ويرأس لجانا لمخاطر الأمن السيبراني في القطاع المالي في الكويت والخليج العربي.
+<a href="https://gulfcyber.3li.info/"><img src="about/books-ar.webp" width="280" align="left" alt="الكتابان واقفان جنبا إلى جنب، المرجع العربي في الأمام والكتاب الإنجليزي خلفه"></a>
 
-تستخدم معلومات الأداة في تحديث كتابه [«المرجع الخليجي الشامل في الأمن السيبراني»](https://gulfcyber.3li.info/).
+تنتقل من هذه الأداة إلى كتابي [«المرجع الخليجي الشامل في الأمن السيبراني»](https://gulfcyber.3li.info/) ثلاثة أشياء، هي ترتيب الفحص من الاسم إلى يوم تسجيله في الفصل الثاني، وحدود ما تثبته الشهادة في الفصل الخامس، وفي الفصل الثامن عشر مثال على نموذج لا يوثق به لقلة ما تدرب عليه.
 
-لكل علامة في الشيفرة وزن وسبب، فإذا غير المحتالون عاداتهم تغيرت الأوزان، ودلت الكتاب على العلامات التي تستحق الشرح أولا.
-
-- فحص الرابط المشبوه على مراحل، من الاسم إلى الشهادة وتاريخ التسجيل (الفصل 2، التهديدات والمهاجمون)
-- حدود ما تثبته الشهادة عن صاحب الموقع (الفصل 5، التشفير)
-- لماذا لا يوثق بنموذج تدرب على أمثلة قليلة (الفصل 18، الذكاء الاصطناعي وأمن المعلومات)
+&rlm;PhishHunter من عمل [علي العنزي](https://3li.info)، وهو مهندس وقيادي في أمن المعلومات في الكويت، و[هذه بقية أدواتي](https://github.3li.info/ar/).
 
 <br clear="both">
 
